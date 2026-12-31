@@ -1,17 +1,23 @@
 #!/bin/sh
 
-# Version 2.6.0
+# Version 3.0.0
 # Скрипт для запуска sing-box на роутерах Asus с прошивкой Мерлина и установленным на USB носителе Entware.
 
 # Переменные
 JFFS_SB_DIR="/jffs/addons/sing-box-script"
 SCRIPT_PATH="$JFFS_SB_DIR/sbs"
+PARSER_PATH="$JFFS_SB_DIR/parse_merge_sub"
 LANG_RU="$JFFS_SB_DIR/sbs-lang-ru"
 LANG_EN="$JFFS_SB_DIR/sbs-lang-en"
 SBS_MON="$JFFS_SB_DIR/sbs-monitor"
 SBS_MON_NAME="sbs-monitor"
 ROOT_DIR="/opt/root"
 SB_DIR="$ROOT_DIR/sing-box"
+TEMPLATES_DIR="$SB_DIR/templates"
+SUB_UPDATE_DIR="$SB_DIR/sub_update"
+UPDATE_LOCK="$SUB_UPDATE_DIR/sbs-update.lock"
+UPDATE_INFO="$SUB_UPDATE_DIR/sbs-update.info"
+BACKUP_PREFIX="$ROOT_DIR/sing-box-script-back"
 CONFIGS_DIR="$SB_DIR/configs"
 SBS_CONF="$CONFIGS_DIR/sbs-conf"
 [ -f "$SBS_CONF" ] && source "$SBS_CONF"
@@ -30,7 +36,7 @@ TEMP_LANG_EN="$ROOT_DIR/sbs-lang-en"
 FW_SCRIPT="/jffs/scripts/firewall-start"
 NAT_SCRIPT="/jffs/scripts/nat-start"
 SS_SCRIPT="/jffs/scripts/services-start"
-SS_LINES="(sleep 45 && $SCRIPT_PATH start) &"
+SS_LINES="(export PATH=/opt/bin:/opt/sbin:/sbin:/bin:/usr/sbin:/usr/bin:\$PATH; icounter=0; while [ ! -f \"$SBS_CONF\" ] && [ \$icounter -lt 90 ]; do sleep 2; icounter=\$((icounter + 2)); done; icounter=0; while [ \"\$(date +%Y)\" -lt 2026 ] && [ \$icounter -lt 60 ]; do sleep 2; icounter=\$((icounter + 2)); done; sleep 3; $SCRIPT_PATH start boot) &"
 LN_PATH="/opt/bin/sbs"
 BR0_ADDRESS=$(ip -4 addr show dev br0 | awk "/inet /{print \$2}" | cut -d/ -f1)
 WAN_IPS=$(nvram show 2>/dev/null | grep -E ^wan[0-9]_ipaddr=[1-9] | grep -v _x= | cut -d= -f2)
@@ -74,13 +80,17 @@ install_sing_box() {
 
     echo "$MESSAGE158"
     while true; do
-        read -p "$MESSAGE18" choice
+        read -p "$MESSAGE628
+$MESSAGE298
+: " choice
         [ -z "$choice" ] && { del_if_notcurrent; rm -f $TEMP_LANG_RU $TEMP_LANG_EN; echo "$MESSAGE159"; exit 0; }
         case $choice in
             1) if is_running; then
                 echo "$MESSAGE160"
                 while true; do
-                   read -p "$MESSAGE18" continue_choice
+                   read -p "$MESSAGE629
+$MESSAGE298
+: " continue_choice
                    [ -z "$continue_choice" ] && { del_if_notcurrent; rm -f $TEMP_LANG_RU $TEMP_LANG_EN; echo "$MESSAGE159"; exit 0; }
                    case "$continue_choice" in
                        1) stop_sing_box; echo; break 2 ;;
@@ -112,6 +122,7 @@ install_sing_box() {
     handle_existing_file "$SCRIPT_PATH" self_copy
     ln -sf $SCRIPT_PATH $LN_PATH
     handle_existing_file "$SBS_MON" create_sbs_monitor
+    install_parser
     check_file_existence_and_download "$SB_CONFIG1" "$SB_CONFIG1_URL" && chmod 664 "$SB_CONFIG1"
     check_file_existence_and_download "$SB_CONFIG2" "$SB_CONFIG2_URL" && chmod 664 "$SB_CONFIG2"
     check_file_existence_and_download "$SB_CONFIG3" "$SB_CONFIG3_URL" && chmod 664 "$SB_CONFIG3"
@@ -192,6 +203,24 @@ install_sing_box() {
 }
 
 # Функции
+install_parser() {
+    local file i
+    opkg update
+    opkg remove jq wget-nossl >/dev/null 2>&1
+    opkg install wget-ssl jq-full openssl-util python3 python3-yaml coreutils-mktemp
+
+    mkdir -p "$TEMPLATES_DIR" "$SUB_UPDATE_DIR"
+    chmod 775 "$TEMPLATES_DIR" "$SUB_UPDATE_DIR"
+    file="$SB_DOWNLOAD_DIR/parse_merge_sub"
+    wget -q -O "$file" "$BRANCH_URL/parse_merge_sub" && chmod 775 "$file" && mv -f "$file" "$PARSER_PATH"
+    for i in 1 2 3 4; do
+        file="template-$i.json"
+        [ -f "$TEMPLATES_DIR/$file" ] && continue
+        wget -q -O "$SB_DOWNLOAD_DIR/$file" "$BRANCH_URL/$file" && chmod 664 "$SB_DOWNLOAD_DIR/$file" &&
+            mv -f "$SB_DOWNLOAD_DIR/$file" "$TEMPLATES_DIR/$file"
+    done
+}
+
 log_msg() {
     echo "$1"
     logger -t "sbs" "$1"
@@ -210,9 +239,9 @@ create_dir() {
 }
 
 create_sbs_conf() {
-    cat << EOF > "$1"
-# Создан в SBS 2.6.0
-# Этот файл создаётся автоматически и значения в него вводятся через консоль роутера при выполнении определённых пунктов в меню, вызываемых командами 'sbs setup', 'sbs update', 'sbs server', 'sbs limit' или 'sbs lang'. Не рекомендуется изменять значения в нём напрямую, в обход перечисленных команд.
+    cat << 'EOF' > "$1"
+# Создан в SBS 3.0.0
+# Этот файл создаётся автоматически и значения в него вводятся через консоль роутера при выполнении определённых пунктов в меню, вызываемых командами 'sbs setup', 'sbs config', 'sbs update', 'sbs server', 'sbs limit' или 'sbs lang'. Не рекомендуется изменять значения в нём напрямую, в обход перечисленных команд.
 # Если вы всё же хотите изменить здесь значения напрямую, то перед этим обязательно остановите sing-box с помощью команды 'sbs stop' в консоли роутера, иначе вам не избежать неприятных багов, от которых без специальных познаний будет сложно избавиться.
 #
 # Строка DEVICE_IPS - тут между кавычками указываются IP-адреса устройств, трафик которых вы хотите направить через sing-box. IP-адреса должны быть в одну строку и между ними должно быть только по одному пробелу. Так же тут можно указать и подсеть в формате CIDR, например 192.168.50.0/24. Значения задаются в первом пункте меню 'sbs setup'.
@@ -234,8 +263,19 @@ create_sbs_conf() {
 # Строки TUN_INTERFACE, TPROXY_PORT и FAKEIP_SUBNET - их значения автоматически извлекаются из конфигурационного файла sing-box и записываются сюда.
 # Строка USED_CONF - тут указывается имя конфига, который будет использоваться при запуске sing-box. Возможные значения: "config-1.json", "config-2.json", "config-3.json" и "config-4.json".
 # Строка CHECKED_CONF - тут указывается имя конфига, который будет использоваться для редактирования, проверки и формата в меню 'sbs config'. Возможные значения: "config-1.json", "config-2.json", "config-3.json" и "config-4.json".
-# Строки SUB1_ADDR и SUB2_ADDR - тут указываются адреса подписок.
-# Строки CONF_FOR_SUB1 и CONF_FOR_SUB2 - тут указывается имена конфигов, в которых будут сохраняться конфиги из подписок. Возможные значения: "config-1.json", "config-2.json", "config-3.json" и "config-4.json".
+# Строки SUB1_ADDR и SUB2_ADDR - тут указываются адреса первой и второй подписок. Можно указать адрес HTTP или HTTPS, абсолютный путь к локальному файлу или сетевой путь SMB. Значения задаются в меню 'sbs config'.
+# Строки SUB1_TEMPLATE и SUB2_TEMPLATE - тут указываются полные пути к выбранным шаблонам. В директории /opt/root/sing-box/templates допускаются только template-1.json, template-2.json, template-3.json и template-4.json. Суффикс -disabled в конце пути означает, что при получении полного конфига sing-box было выбрано сохранение без применения шаблона. Имя самого файла при этом не меняется.
+# Строки CONF_FOR_SUB1 и CONF_FOR_SUB2 - тут указываются имена конфигов для сохранения результатов обработки подписок. Возможные значения - config-1.json, config-2.json, config-3.json и config-4.json.
+# Строки MAX_TOTAL_ITEMS1 и MAX_TOTAL_ITEMS2 - ограничение общего количества элементов с учётом элементов шаблона. Допустимые значения от 1 до 1000000. По умолчанию 50.
+# Строки START_POINT1 и START_POINT2 - начальные позиции выборки. По умолчанию 1. При ручном обновлении и превышении лимита можно выбрать другую позицию. Нажатие Enter оставляет сохранённое значение без изменений.
+# Строки USER_AGENT1 и USER_AGENT2 - значения заголовка User-Agent при загрузке подписок по HTTP и HTTPS. По умолчанию sing-box.
+# Строки SUB1_AUTOUPDATE и SUB2_AUTOUPDATE - периодичность автообновления подписок в часах. Допустимые значения - 1, 2, 3, 4, 6, 8, 12 и 24. Значение 0 отключает автообновление.
+# Строки SUB1_UPDATE_START и SUB2_UPDATE_START - дата и местное время первого автообновления каждой подписки в формате ГГГГ-ММ-ДД ЧЧ:ММ. Дата определяется автоматически при настройке расписания.
+# Строки SMB1_LOGIN, SMB1_PASS, SMB2_LOGIN и SMB2_PASS - логины и пароли для доступа к сетевым папкам SMB первой и второй подписок. Сохраняются парсером после успешной обработки.
+# Строка URI_TEMPLATE - полный путь к шаблону для ручного ввода URI схем. Шаблон выбирается независимо от настроек подписок.
+# Строка CONF_FOR_URI - имя конфигурационного файла для сохранения результата ручного ввода URI схем. Лимит и начальная позиция выборки подписок не применяются.
+# Строка AUTO_RESTART - периодичность автоматического перезапуска SBS в часах. Значения 24, 48, 96, 168, 336 и 720 соответствуют 1, 2, 4, 7, 14 и 30 календарным суткам. Значение 0 отключает автоматический перезапуск. Настраивается в пункте 5 меню 'sbs setup'.
+# Строка RESTART_START - дата и местное время первого автоматического перезапуска в формате ГГГГ-ММ-ДД ЧЧ:ММ. Внеплановые перезапуски расписание не меняют.
 # Строка BRANCH_URL - тут указывается URL адрес репозитория со скриптом sbs. Значение задаётся автоматически при установке скрипта, либо при смене платформы через меню обновлений скрипта.
 # Строка SB_URL - тут указывается URL адрес api репозитория по умолчанию с ядром sing-box. Значение задаётся автоматически при установке скрипта, либо при смене платформы через меню обновлений скрипта.
 
@@ -246,7 +286,7 @@ EXC_DEVICE_FIPS=""
 ROUTE_TABLE="5553"
 FW_MARK="0x4d3c2b1a"
 WAN_PORTS=""
-LANG=""
+LANG="ru"
 SB_REPO="original"
 CUSTOM_REPO=""
 CORE_VERS="release"
@@ -262,18 +302,38 @@ USED_CONF="config-1.json"
 CHECKED_CONF="config-1.json"
 SUB1_ADDR=""
 SUB2_ADDR=""
+SUB1_TEMPLATE=""
+SUB2_TEMPLATE=""
 CONF_FOR_SUB1=""
 CONF_FOR_SUB2=""
+MAX_TOTAL_ITEMS1="50"
+MAX_TOTAL_ITEMS2="50"
+START_POINT1="1"
+START_POINT2="1"
+USER_AGENT1="sing-box"
+USER_AGENT2="sing-box"
+SUB1_AUTOUPDATE="0"
+SUB2_AUTOUPDATE="0"
+SUB1_UPDATE_START=""
+SUB2_UPDATE_START=""
+SMB1_LOGIN=""
+SMB1_PASS=""
+SMB2_LOGIN=""
+SMB2_PASS=""
+URI_TEMPLATE=""
+CONF_FOR_URI=""
+AUTO_RESTART="0"
+RESTART_START=""
 BRANCH_URL="https://raw.githubusercontent.com/Dr4tez/sing-box4asus/test"
 SB_URL="https://api.github.com/repos/SagerNet/sing-box/releases"
 EOF
-    chmod 664 "$1"
+    chmod 600 "$1"
 }
 
 create_sbs_monitor() {
     script_path="$1"
     script_content='#!/bin/sh
-# Создан в SBS 2.6.0
+# Создан в SBS 3.0.0
 
 SB_PATH="/opt/root/sing-box/sing-box"
 NAT_SCRIPT="/jffs/scripts/nat-start"
@@ -297,7 +357,7 @@ m_log_msg() {
 }
 
 m_update_script() {
-    [ -f "$1" ] || { echo "#!/bin/sh" > "$1"; chmod 755 "$1"; }
+    [ -f "$1" ] || { echo "#!/bin/sh" > "$1"; chmod 775 "$1"; }
     echo "$2" | while IFS= read -r line; do
         grep -qF "$line" "$1" || echo "$line" >> "$1"
     done
@@ -529,7 +589,7 @@ fi
 sbs_monitor_rr 2>/dev/null
 '
     echo "$script_content" > "$script_path"
-    chmod +x "$script_path"
+    chmod 775 "$script_path"
 }
 
 check_file_existence_and_download() {
@@ -629,16 +689,18 @@ change_language() {
     load_conf_and_lang
     while true; do
         if [ "$LANG" = "ru" ]; then
-            echo "Перейти на английский?"
-            read -p "$MESSAGE18" choice
+            read -p "$MESSAGE630
+$MESSAGE298
+: " choice
             [ -z "$choice" ] && echo "$MESSAGE52" && break
             case "$choice" in
                 1) [ -f "$LANG_EN" ] || { wget -q -O $LANG_EN $LANG_EN_URL && chmod 664 $LANG_EN; }; source "$LANG_EN"; sed -i 's/^LANG=".*"/LANG="en"/' "$SBS_CONF"; echo "$MESSAGE188"; exit 0 ;;
                 *) echo "$MESSAGE6" ;;
             esac
         elif [ "$LANG" = "en" ]; then
-            echo "Switch to Russian?"
-            read -p "$MESSAGE18" choice
+            read -p "$MESSAGE630
+$MESSAGE298
+: " choice
             [ -z "$choice" ] && echo "$MESSAGE52" && break
             case "$choice" in
                 1) [ -f "$LANG_RU" ] || { wget -q -O $LANG_RU $LANG_RU_URL && chmod 664 $LANG_RU; }; source "$LANG_RU"; sed -i 's/^LANG=".*"/LANG="ru"/' "$SBS_CONF"; echo "$MESSAGE188"; exit 0 ;;
@@ -649,7 +711,7 @@ change_language() {
 }
 
 update_script() {
-    [ -f "$1" ] || { echo "#!/bin/sh" > "$1"; chmod 755 "$1"; }
+    [ -f "$1" ] || { echo "#!/bin/sh" > "$1"; chmod 775 "$1"; }
     echo "$2" | while IFS= read -r line; do
         grep -qF "$line" "$1" || echo "$line" >> "$1"
     done
@@ -688,7 +750,7 @@ get_sb_version() {
 
 self_copy() {
     local destination="$1"
-    cp "$0" "$destination"
+    cp "$0" "$destination" && chmod 775 "$destination"
 }
 
 validate_num() {
@@ -699,9 +761,10 @@ validate_num() {
 }
 
 sing_box_start() {
-    echo "$MESSAGE17"
     while true; do
-        read -p "$MESSAGE18" choice
+        read -p "$MESSAGE624
+$MESSAGE298
+: " choice
         [ -z "$choice" ] && break
         case "$choice" in
             1) start_sing_box; break ;;
@@ -1005,7 +1068,7 @@ OUTPUT -o $TUN_INTERFACE -j ACCEPT"
     [ -n "$S_MEMLIM" ] && export GOMEMLIMIT=${S_MEMLIM}MiB
     [ -n "$K_GOGC" ] && export GOGC=$K_GOGC
     log_msg "$MESSAGE20"
-    $SB_PATH run -c $SB_CONFIG &
+    $SB_PATH run -c $SB_CONFIG 9>&- &
     sleep 5
     is_running || { log_msg "$MESSAGE201"; exit 1; }
     log_msg "$MESSAGE30."
@@ -1268,14 +1331,22 @@ iptables -t mangle -I SBS-MANGLE -p udp -d $FAKEIP_SUBNET -j TPROXY --on-port $T
 iptables -I INPUT -p udp --dport $wan_port -j ACCEPT # sing-box-script"
         done
     fi
-    $SBS_MON &
+    $SBS_MON 9>&- &
     log_msg "$MESSAGE267."; log_msg "$MESSAGE29"
     update_script "$SS_SCRIPT" "$SS_LINES # sing-box-script"
+    register_job 1
+    register_job 2
+    register_job restart
+    if [ "$1" = boot ]; then
+        subscription_due 1 && run_task auto 1 </dev/null
+        subscription_due 2 && run_task auto 2 </dev/null
+    fi
     echo
 }
 
 stop_sing_box() {
     load_conf_and_lang
+    remove_jobs
     echo
     kill $(ps | grep -v grep | grep "$SBS_MON_NAME" | awk '{print $1}') 2>/dev/null
     log_msg "$MESSAGE268"
@@ -1808,6 +1879,448 @@ configure_fwmark() {
     done
 }
 
+# Расписание обновлений подписок и перезапуска sing-box
+show_schedule() {
+    if [ "$1" = 0 ]; then
+        echo "$3$MESSAGE589"
+    else
+        printf "$3$MESSAGE590\n" "$1" "$2"
+    fi
+}
+
+setup_restart() {
+    local choice period first
+    while true; do
+        source "$SBS_CONF"
+        echo; echo "$MESSAGE591"
+        echo; printf '%s ' "$MESSAGE592"
+        show_schedule "$AUTO_RESTART" "$RESTART_START"
+        echo; echo "$MESSAGE593"
+        read -p "$MESSAGE196" choice
+        [ -z "$choice" ] && break
+        case "$choice" in
+            1) period=24 ;;
+            2) period=48 ;;
+            3) period=96 ;;
+            4) period=168 ;;
+            5) period=336 ;;
+            6) period=720 ;;
+            7) period=0 ;;
+            *) echo "$MESSAGE6"; continue ;;
+        esac
+        first="$RESTART_START"
+        setup_schedule restart
+    done
+}
+
+setup_schedule() {
+    local value time today prompt action
+    if [ "$1" != restart ]; then
+        while true; do
+            read -p "$MESSAGE594" value
+            case "$value" in
+                "") return ;;
+                0) period=0; break ;;
+                1|2|3|4|6|8|12|24) subscription_ready "$1" || return 1; period="$value"; break ;;
+                *) echo "$MESSAGE6" ;;
+            esac
+        done
+    fi
+    if [ "$period" = 0 ]; then
+        first=""
+    else
+        [ "$1" = restart ] && prompt="$MESSAGE296" || prompt="$MESSAGE295"
+        action="$MESSAGE566"
+        if [ -n "$first" ]; then
+            printf "$MESSAGE595\n" "${first#* }"
+            action="$MESSAGE297"
+        fi
+        while true; do
+            read -p "$prompt
+$action
+: " time
+            [ -z "$time" ] && [ -z "$first" ] && return
+            [ -z "$time" ] || [ "$time" = "${first#* }" ] && break
+            case "$time" in
+                [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9])
+                    today=$(date +%F)
+                    if [ "$time" \< "$(date +%H:%M)" ] || [ "$time" = "$(date +%H:%M)" ]; then
+                        today=$(TZ=UTC0 date -d "@$(($(TZ=UTC0 date -d "$today 00:00" +%s) + 86400))" +%F) || return 1
+                    fi
+                    first="$today $time"
+                    break ;;
+                *) echo "$MESSAGE6" ;;
+            esac
+        done
+    fi
+    if [ "$1" = restart ]; then
+        save_settings restart AUTO_RESTART "$period" RESTART_START "$first"
+    else
+        save_settings "$1" "SUB${1}_AUTOUPDATE" "$period" "SUB${1}_UPDATE_START" "$first"
+    fi
+}
+
+register_job() {
+    local period first hour minute hours name action
+    case "$1" in
+        restart) name=SBS_RESTART; action=autorestart; period="$AUTO_RESTART"; first="$RESTART_START" ;;
+        1|2) name="SBS_SUB$1"; action="autosub$1"; load_subscription "$1" ;;
+    esac
+    cru d "$name"
+    [ "$period" != 0 ] && [ -n "$first" ] && is_running || return 0
+    hour=${first#* }
+    minute=${hour#*:}
+    hour=${hour%:*}
+    hour=${hour#0}
+    if [ "$1" = restart ]; then
+        hours="$hour"
+    else
+        case "$period" in 1|2|3|4|6|8|12|24) ;; *) return 1 ;; esac
+        hour=$((hour % period))
+        hours="$hour"
+        while [ $((hour + period)) -lt 24 ]; do
+            hour=$((hour + period))
+            hours="$hours,$hour"
+        done
+    fi
+    cru a "$name" "${minute#0} $hours * * * $SCRIPT_PATH $action"
+}
+
+remove_jobs() {
+    cru d SBS_SUB1
+    cru d SBS_SUB2
+    cru d SBS_RESTART
+}
+
+# Разность календарных дат без поправки на переходы между летним и зимним временем
+restart_due() {
+    local today start
+    case "$AUTO_RESTART" in 24|48|96|168|336|720) ;; *) return 1 ;; esac
+    [ -n "$RESTART_START" ] && ! [ "$(date '+%F %H:%M')" \< "$RESTART_START" ] || return 1
+    today=$(date +%F)
+    today=$(TZ=UTC0 date -d "$today 00:00" +%s) || return 1
+    start=$(TZ=UTC0 date -d "${RESTART_START% *} 00:00" +%s) || return 1
+    [ $(((today - start) / 86400 % (AUTO_RESTART / 24))) -eq 0 ]
+}
+
+subscription_due() {
+    load_subscription "$1"
+    [ "$period" != 0 ] && [ -n "$first" ] && ! [ "$(date '+%F %H:%M')" \< "$first" ]
+}
+
+subscription_ready() {
+    if [ "$1" != uri ] && [ -z "$address" ]; then
+        echo "$MESSAGE292"
+        return 1
+    fi
+    case "${template%-disabled}" in
+        "$TEMPLATES_DIR"/template-[1-4].json) template_exists "${template%-disabled}" || return 1 ;;
+        *) echo "$MESSAGE597"; return 1 ;;
+    esac
+    case "$output" in
+        config-[1-4].json) return 0 ;;
+        *) echo "$MESSAGE597"; return 1 ;;
+    esac
+}
+
+# Блокировка общая для обеих подписок, URI и перезапуска.
+run_task() (
+    local mode="$1" slot="$2" owner kind number stamp timer uptime_time deadline state result
+    export PATH=/opt/bin:/opt/sbin:$PATH
+    load_conf_and_lang
+    [ "$mode" = scheduled ] && { restart_due || return 0; }
+    type flock >/dev/null 2>&1 || { echo "$MESSAGE522"; return 1; }
+    if ! flock -n 9; then
+        [ "$mode" = manual ] && echo "$MESSAGE282"
+        while ! flock -n 9; do
+            [ "$UPDATE_LOCK" -ef /proc/self/fd/9 ] || { echo "$MESSAGE631"; return 1; }
+            if [ -s "$UPDATE_INFO" ] && read -r owner kind number stamp < "$UPDATE_INFO"; then
+                case "$mode:$kind:$number" in
+                    manual:manual:*) echo "$MESSAGE568"; return 1 ;;
+                    auto:manual:"$slot") return 0 ;;
+                    auto:manual:*|scheduled:manual:*|restart:manual:*)
+                        read -r uptime_time _ < /proc/uptime || return 1
+                        uptime_time=${uptime_time%.*}
+                        if [ "$timer" != "$owner:$stamp" ]; then
+                            timer="$owner:$stamp"
+                            deadline=$((uptime_time + 900))
+                        fi
+                        [ "$uptime_time" -ge "$deadline" ] && interrupt_update "$owner" "$stamp" ;;
+                esac
+            fi
+            sleep 1
+        done
+    fi
+    source "$SBS_CONF"
+    case "$mode" in
+        scheduled) is_running || return 0 ;;
+        auto) is_running && subscription_due "$slot" || return 0 ;;
+    esac
+    case "$mode" in
+        scheduled|restart) stop_sing_box; sleep 3; start_sing_box; return ;;
+        manual) state=$(stty -g 2>/dev/null) ;;
+    esac
+    rm -f "$UPDATE_INFO"
+    "$SCRIPT_PATH" subworker "$mode" "$slot"
+    result=$?
+    [ -n "$state" ] && stty "$state" 2>/dev/null
+    rm -f "$UPDATE_INFO"
+    return "$result"
+) 9>"$UPDATE_LOCK"
+
+# Завершаем только процесс обработки и его дочерние процессы.
+update_children() {
+    awk -v parent="$1" '
+        { sub(/^.*\) /, ""); if ($2 == parent) {split(FILENAME, p, "/"); print p[3]} }
+    ' /proc/[0-9]*/stat 2>/dev/null
+}
+
+stop_update_tree() {
+    local child
+    for child in $(update_children "$1"); do
+        [ "$child" = "$2" ] || stop_update_tree "$child" "$2" "$3"
+    done
+    kill "-$3" "$1" 2>/dev/null
+}
+
+interrupt_update() {
+    local pid="$1" stamp="$2" watcher="$3"
+    [ -n "$pid" ] && [ -n "$stamp" ] || return
+    [ "$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null)" = "$stamp" ] || return
+    grep -q "^$pid .* $stamp$" "$UPDATE_INFO" 2>/dev/null || return
+    mkdir -m 775 "$SUB_UPDATE_DIR/critical.$pid" 2>/dev/null || return
+    log_msg "$MESSAGE598"
+    stop_update_tree "$pid" "$watcher" TERM
+    sleep 10
+    if [ "$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null)" = "$stamp" ]; then
+        stop_update_tree "$pid" "$watcher" KILL
+    fi
+    rmdir "$SUB_UPDATE_DIR/critical.$pid" 2>/dev/null
+}
+
+subscription_worker() {
+    local mode="$1" slot="$2" force=1 result stamp timer target
+    load_conf_and_lang
+    [ -e "/proc/$$/fd/9" ] && [ "/proc/$$/fd/9" -ef "$UPDATE_LOCK" ] || return 1
+    load_subscription "$slot"
+    subscription_ready "$slot" || return 1
+    [ -x "$PARSER_PATH" ] || { echo "$MESSAGE599"; return 1; }
+    stamp=$(awk '{print $22}' "/proc/$$/stat")
+    rmdir "$SUB_UPDATE_DIR/critical.$$" 2>/dev/null
+    echo "$$ $mode $slot $stamp" > "$UPDATE_INFO"
+    if [ "$mode" = auto ]; then
+        force=0
+        (
+            read -r watcher rest < /proc/self/stat
+            sleep 900 &
+            delay=$!
+            trap 'kill "$delay" 2>/dev/null; exit' TERM
+            wait "$delay" || exit
+            trap - TERM
+            interrupt_update "$$" "$stamp" "$watcher"
+        ) 9>&- &
+        timer=$!
+        trap "kill $timer 2>/dev/null; wait $timer 2>/dev/null" EXIT
+    fi
+    target="$CONFIGS_DIR/$output"
+    if [ "$slot" = uri ]; then
+        "$PARSER_PATH" uri "$template" "$target"
+    else
+        "$PARSER_PATH" "url$slot" "$limit" "$position" "$address" "$template" "$target" "$agent" "$force"
+    fi
+    result=$?
+    case "$result" in
+        0) log_msg "$(printf "$MESSAGE600" "$output")" ;;
+        2) log_msg "$MESSAGE601"; return 0 ;;
+        *) log_msg "$MESSAGE602"; return 1 ;;
+    esac
+    source "$SBS_CONF"
+    [ "$output" = "$USED_CONF" ] && is_running || return 0
+    [ "$mode" = auto ] || confirm_choice "$MESSAGE603" || return 0
+    mkdir -m 775 "$SUB_UPDATE_DIR/critical.$$" 2>/dev/null || return 1
+    [ -n "$timer" ] && { kill "$timer" 2>/dev/null; wait "$timer" 2>/dev/null; }
+    trap 'rmdir "$SUB_UPDATE_DIR/critical.$$" 2>/dev/null' EXIT
+    rm -f "$UPDATE_INFO"
+    restart_subscription "$target"
+}
+
+# При неудачном старте возвращаем предыдущую конфигурацию и параметры маршрутизации.
+restart_subscription() {
+    local backup="$SUB_UPDATE_DIR/${1##*/}.bak" failed="$SUB_UPDATE_DIR/${1##*/}.failed"
+    local tun="$TUN_INTERFACE" port="$TPROXY_PORT" wan="$WAN_PORTS" subnet="$FAKEIP_SUBNET"
+    stop_sing_box
+    sleep 3
+    (start_sing_box) && return 0
+    log_msg "$MESSAGE604"
+    if [ -f "$backup" ] && cp "$1" "$failed.new" && mv -f "$failed.new" "$failed" &&
+        cp "$backup" "$backup.new" && mv -f "$backup.new" "$1" &&
+        write_settings TUN_INTERFACE "$tun" TPROXY_PORT "$port" WAN_PORTS "$wan" FAKEIP_SUBNET "$subnet" &&
+        (start_sing_box); then
+        log_msg "$MESSAGE605"
+    else
+        log_msg "$MESSAGE606"
+    fi
+    return 1
+}
+
+# Резервные копии SBS
+backup_files() {
+    local file
+    for file in "$BACKUP_PREFIX"-????-??-??_??-??-??.tar.gz; do
+        [ -f "$file" ] && [ ! -L "$file" ] && printf '%s\n' "$file"
+    done | grep -E 'back-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.tar\.gz$' | sort -r
+}
+
+backup_date() {
+    printf '%s\n' "$1" | sed -E 's/.*-([0-9]{4})-([0-9]{2})-([0-9]{2})_([0-9]{2})-([0-9]{2})-([0-9]{2}).*/\3.\2.\1 \4:\5:\6/'
+}
+
+backup_menu() {
+    local choice
+    while true; do
+        set -- $(backup_files)
+        echo; echo "$MESSAGE607"
+        printf "$MESSAGE608\n" "$#"
+        echo; echo "$MESSAGE609"
+        read -p "$MESSAGE196" choice
+        [ -z "$choice" ] && break
+        case "$choice" in
+            1) create_backup ;;
+            2) choose_backup "$@" ;;
+            3) delete_backups "$@" ;;
+            *) echo "$MESSAGE6" ;;
+        esac
+    done
+}
+
+backup_lock() {
+    flock -n 9 || { echo "$MESSAGE568"; return 1; }
+    if [ ! -r /proc/mounts ] || grep -Fq " $SB_DIR/" /proc/mounts || grep -Fq " $JFFS_SB_DIR/" /proc/mounts; then
+        echo "$MESSAGE610"
+        return 1
+    fi
+}
+
+create_backup() (
+    local file oldest
+    umask 077
+    backup_lock || return 1
+    file="$BACKUP_PREFIX-$(date +%F_%H-%M-%S).tar.gz"
+    [ ! -e "$file" ] && [ ! -L "$file" ] || { echo "$MESSAGE611"; return 1; }
+    set -- $(backup_files)
+    if [ "$#" -ge 10 ]; then
+        shift 9
+        for oldest in "$@"; do
+            echo "$MESSAGE285"
+            echo "$oldest"
+            rm -f "$oldest" || { echo "$MESSAGE611"; return 1; }
+        done
+    fi
+    echo "$MESSAGE286"
+    if tar -czpf "$file" "$SB_DIR" "$JFFS_SB_DIR" "$LN_PATH"; then
+        printf "$MESSAGE612\n" "$file"
+    else
+        rm -f "$file"
+        echo "$MESSAGE611"
+    fi
+) 9>"$UPDATE_LOCK"
+
+delete_backups() {
+    [ "$#" -gt 0 ] || { echo "$MESSAGE613"; return; }
+    printf "$MESSAGE287\n" "$#"
+    confirm_choice "$MESSAGE614" || return
+    flock -n 9 || { echo "$MESSAGE568"; return 1; }
+    erase_backups "$@"
+} 9>"$UPDATE_LOCK"
+
+erase_backups() {
+    echo "$MESSAGE288"
+    rm -f "$@" && echo "$MESSAGE615" || echo "$MESSAGE289"
+}
+
+choose_backup() {
+    local choice file i
+    [ "$#" -gt 0 ] || { echo "$MESSAGE613"; return; }
+    while true; do
+        if [ "$#" -gt 1 ]; then
+            echo; echo "$MESSAGE616"
+            i=0
+            for file in "$@"; do
+                i=$((i + 1))
+                echo "$i. $(backup_date "$file")"
+            done
+            read -p "$MESSAGE196" choice
+            [ -z "$choice" ] && return
+            case "$choice" in
+                [1-9]|10) [ "$choice" -le "$#" ] || { echo "$MESSAGE6"; continue; } ;;
+                *) echo "$MESSAGE6"; continue ;;
+            esac
+            file=$(printf '%s\n' "$@" | sed -n "${choice}p")
+        else
+            file="$1"
+        fi
+        printf "$MESSAGE617\n" "$(backup_date "$file")"
+        if confirm_choice "$MESSAGE618"; then
+            restore_backup "$file"
+            return
+        fi
+        [ "$#" -gt 1 ] || return
+    done
+}
+
+# Распаковываем в отдельную директорию до остановки sing-box.
+restore_backup() {
+    local dir flash running=0
+    backup_lock || return 1
+    dir=$(mktemp -d "$ROOT_DIR/restore.XXXXXX") || return 1
+    flash=$(mktemp -d "/jffs/addons/restore.XXXXXX") || { rmdir "$dir"; return 1; }
+    chmod 775 "$dir" "$flash" || { rmdir "$dir" "$flash"; return 1; }
+    if ! tar -tzf "$1" | awk '/(^|\/)\.\.(\/|$)/ {exit 1}
+        !/^(opt\/root\/sing-box|jffs\/addons\/sing-box-script)(\/|$)/ && $0!="opt/bin/sbs" {exit 1}' ||
+        ! tar -xzpf "$1" -C "$dir" || [ ! -f "$dir$SBS_CONF" ] || [ ! -x "$dir$SCRIPT_PATH" ] ||
+        [ ! -x "$dir$PARSER_PATH" ] || [ "$(readlink "$dir$LN_PATH")" != "$SCRIPT_PATH" ] ||
+        ! cp -a "$dir$JFFS_SB_DIR" "$flash/new"; then
+        rm -rf "$dir" "$flash"
+        echo "$MESSAGE619"
+        return 1
+    fi
+    is_running && { running=1; stop_sing_box; }
+    remove_jobs
+    rm -f "$dir$UPDATE_INFO" "$dir$UPDATE_LOCK"
+    printf "$MESSAGE294\n" "$(backup_date "$1")"
+    if mv "$SB_DIR" "$dir/old" && mv "$JFFS_SB_DIR" "$flash/old" &&
+        mv "$dir$SB_DIR" "$SB_DIR" && mv "$flash/new" "$JFFS_SB_DIR" && mv -f "$dir$LN_PATH" "$LN_PATH"; then
+        echo "$MESSAGE620"
+    else
+        echo "$MESSAGE619"
+        if [ -d "$dir/old" ]; then
+            [ ! -d "$SB_DIR" ] || mv "$SB_DIR" "$dir/replaced" || exit 1
+            mv "$dir/old" "$SB_DIR" || exit 1
+        fi
+        if [ -d "$flash/old" ]; then
+            [ ! -d "$JFFS_SB_DIR" ] || mv "$JFFS_SB_DIR" "$flash/replaced" || exit 1
+            mv "$flash/old" "$JFFS_SB_DIR" || exit 1
+        fi
+    fi
+    rm -rf "$dir" "$flash"
+    [ "$running" = 1 ] && exec "$SCRIPT_PATH" start 9>&-
+    exec "$SCRIPT_PATH" setup 9>&-
+} 9>"$UPDATE_LOCK"
+
+remove_files() {
+    backup_lock || return 1
+    set -- $(backup_files)
+    if [ "$#" -gt 0 ]; then
+        printf "$MESSAGE621\n" "$#"
+        confirm_choice "$MESSAGE614" "$MESSAGE622" && erase_backups "$@"
+    fi
+    is_running && stop_sing_box
+    remove_jobs
+    echo "$MESSAGE174"
+    rm -rf "$SB_DIR" "$JFFS_SB_DIR" "$LN_PATH"
+    echo "$MESSAGE175"
+} 9>"$UPDATE_LOCK"
+
 setup_sing_box() {
     load_conf_and_lang
     SB_CONFIG="$CONFIGS_DIR/$USED_CONF"
@@ -1817,11 +2330,8 @@ setup_sing_box() {
     extract_listen_port TPROXY_PORT tproxy
     fakeip_check
     source "$SBS_CONF"
-    if [ -z "$TUN_INTERFACE" ] && [ -z "$TPROXY_PORT" ]; then
-        echo
-        echo "$MESSAGE88"
-        exit 0
-    fi
+    local routing=1
+    [ -z "$TUN_INTERFACE" ] && [ -z "$TPROXY_PORT" ] && routing=0
     echo
     while true; do
         echo "$MESSAGE91"
@@ -1829,16 +2339,27 @@ setup_sing_box() {
         all_entries=$(printf "%s\n" $DEVICE_IPS $EXC_DEVICE_IPS $DEVICE_FIPS $EXC_DEVICE_FIPS)
         duplicates=$(echo "$all_entries" | sort | uniq -d)
         [ -n "$duplicates" ] && printf "$MESSAGE258\n" "$duplicates" && echo
-        [ -z "$DEVICE_IPS" ] && [ -z "$DEVICE_FIPS" ] && echo "$MESSAGE92"
+        [ "$routing" = 0 ] && { echo "$MESSAGE88"; echo; }
+        [ "$routing" = 1 ] && [ -z "$DEVICE_IPS" ] && [ -z "$DEVICE_FIPS" ] && echo "$MESSAGE92"
         echo "$MESSAGE93"
         echo "$MESSAGE97"
         echo "3. $MESSAGE94"
+        echo "4. $MESSAGE607"
+        echo "5. $MESSAGE623"
         read -p "$MESSAGE99" if_choice
         [ -z "$if_choice" ] && echo "$MESSAGE95" && break
         case "$if_choice" in
-            1) echo; set_interface ;;
-            2) echo; set_finterface ;;
-            3) setup_pro ;;
+            1|2|3) if [ "$routing" = 0 ]; then
+                       echo "$MESSAGE281"
+                   else
+                       case "$if_choice" in
+                           1) echo; set_interface ;;
+                           2) echo; set_finterface ;;
+                           3) setup_pro ;;
+                       esac
+                   fi ;;
+            4) backup_menu ;;
+            5) setup_restart ;;
             *) echo "$MESSAGE6" ;;
         esac
     done
@@ -2156,7 +2677,9 @@ platform_change() {
     [ "$SB_URL" = "https://api.github.com/repos/SagerNet/sing-box/releases" ] && printf "$MESSAGE300" "GitHub" && printf " $MESSAGE302\n" "Codeberg" 
     [ "$SB_URL" = "https://codeberg.org/api/v1/repos/Dr4tez/sb-cores/releases" ] && printf "$MESSAGE300" "Codeberg" && printf " $MESSAGE302\n" "GitHub"
     is_running && echo "$MESSAGE114"
-    read -p "$MESSAGE18" platform_choices
+    read -p "$MESSAGE625
+$MESSAGE566
+: " platform_choices
     [ -z "$platform_choices" ] && echo "$MESSAGE52" && return 
     case "$platform_choices" in
         1) is_running && stop_sing_box && echo
@@ -2359,23 +2882,14 @@ updmonandconf_sing_box() {
     fi
     load_conf_and_lang
     create_sbs_conf "$TEMP_SBS_CONF"
-    comments=$(grep '^#' "$TEMP_SBS_CONF")
-    vars_in_tmp=$(grep '^[A-Za-z0-9_]\+=' "$TEMP_SBS_CONF")
-    existing_vars=$(grep '^[A-Za-z0-9_]\+=' "$SBS_CONF")
-    {
-        echo "$comments"
-        echo
-        for var in $vars_in_tmp; do
-            name=$(echo "$var" | cut -d= -f1)
-            old_value=$(echo "$existing_vars" | grep "^$name=")
-            if [ -n "$old_value" ]; then
-                echo "$old_value"
-            else
-                echo "$var"
-            fi
-        done
-    } > "$SBS_CONF"
-    rm -f $TEMP_SBS_CONF
+    awk -F= 'NR==FNR { if ($0 ~ /^[A-Za-z0-9_]+=/) old[$1]=$0; next }
+        $1 in old { print old[$1]; next }
+        { print }' "$SBS_CONF" "$TEMP_SBS_CONF" > "$TEMP_SBS_CONF.new" &&
+        sh -n "$TEMP_SBS_CONF.new" && chmod 600 "$TEMP_SBS_CONF.new" &&
+        mv -f "$TEMP_SBS_CONF.new" "$SBS_CONF" || exit 1
+    rm -f "$TEMP_SBS_CONF"
+    source "$SBS_CONF"
+    install_parser
 
     create_sbs_monitor "$SBS_MON"
     echo "$MESSAGE108"
@@ -2388,7 +2902,7 @@ updmonandconf_sing_box() {
 
 updcore_sing_box() {
     echo "$MESSAGE109"
-    cp "$singbox_file" "$SB_DIR"; echo "$MESSAGE110"
+    cp "$singbox_file" "$SB_DIR" && chmod 775 "$SB_PATH" && echo "$MESSAGE110"
     return
 }
 
@@ -2401,7 +2915,9 @@ check_sing_box() {
             echo; printf "$MESSAGE113\n" "$CHECKED_CONF"
             is_running && [ "$CHECKED_CONF" = "$USED_CONF" ] && echo "$MESSAGE114"
             while true; do
-                read -p "$MESSAGE18" choice
+                read -p "$MESSAGE626
+$MESSAGE566
+: " choice
                 [ -z "$choice" ] && echo "$MESSAGE115" && break 2
                 case "$choice" in
                     1) echo; is_running && [ "$CHECKED_CONF" = "$USED_CONF" ] && stop_sing_box && echo; printf "$MESSAGE116\n" "$CHECKED_CONF"; nano $CHECKED_SB_CONFIG; echo "$MESSAGE117"; break ;;
@@ -2424,7 +2940,9 @@ format_sing_box() {
         echo "$output"
         while true; do
             printf "$MESSAGE121\n" "$CHECKED_CONF"
-            read -p "$MESSAGE18" save_choice
+            read -p "$MESSAGE627
+$MESSAGE566
+: " save_choice
             [ -z "$save_choice" ] && echo "$MESSAGE122" && break
             case "$save_choice" in
                 1) $SB_PATH format -w -c $CHECKED_SB_CONFIG; echo "$MESSAGE123"; break ;;
@@ -2475,102 +2993,278 @@ config_choice() {
 }
 
 config_sub() {
+    local consub
     while true; do
         source "$SBS_CONF"
         echo; echo "$MESSAGE276"
-        is_running && [ "$USED_CONF" = "$CONF_FOR_SUB1" ] && printf "$MESSAGE294\n" "$USED_CONF"
-        is_running && [ "$USED_CONF" = "$CONF_FOR_SUB2" ] && printf "$MESSAGE295\n" "$USED_CONF"
-        echo
-        echo "$MESSAGE283"
-        [ -n "$SUB1_ADDR" ] && echo "   $MESSAGE277: $SUB1_ADDR"
-        [ -n "$CONF_FOR_SUB1" ] && printf "$MESSAGE278\n" "$CONF_FOR_SUB1"
+        echo; echo "$MESSAGE283"
+        [ -n "$SUB1_ADDR" ] && printf '   %s: %s\n' "$MESSAGE277" "$SUB1_ADDR"
         echo "$MESSAGE284"
-        [ -n "$SUB2_ADDR" ] && echo "   $MESSAGE277: $SUB2_ADDR"
-        [ -n "$CONF_FOR_SUB2" ] && printf "$MESSAGE278\n" "$CONF_FOR_SUB2"
+        [ -n "$SUB2_ADDR" ] && printf '   %s: %s\n' "$MESSAGE277" "$SUB2_ADDR"
         echo "$MESSAGE290"
         echo "$MESSAGE291"
+        echo "5. $MESSAGE564"
+        echo "6. $MESSAGE565"
         read -p "$MESSAGE196" consub
         [ -z "$consub" ] && break
         case "$consub" in
-            1) conf_set_sub "SUB1_ADDR" "CONF_FOR_SUB1" "$MESSAGE279" "$MESSAGE280" "$MESSAGE281" ;;
-            2) conf_set_sub "SUB2_ADDR" "CONF_FOR_SUB2" "$MESSAGE287" "$MESSAGE288" "$MESSAGE289" ;;
-            3) is_running && [ "$USED_CONF" = "$CONF_FOR_SUB1" ] && stop_sing_box
-               if [ -n "$SUB1_ADDR" ] && [ -n "$CONF_FOR_SUB1" ]; then
-                   if wget -q --spider "$SUB1_ADDR" && wget -q -O "$CONFIGS_DIR/$CONF_FOR_SUB1" "$SUB1_ADDR"; then
-                       echo "$MESSAGE270"
-                   else
-                       echo "$MESSAGE285"
-                   fi
-               else
-                   echo "$MESSAGE292"
-               fi ;;
-            4) is_running && [ "$USED_CONF" = "$CONF_FOR_SUB2" ] && stop_sing_box
-               if [ -n "$SUB2_ADDR" ] && [ -n "$CONF_FOR_SUB2" ]; then
-                   if wget -q --spider "$SUB2_ADDR" && wget -q -O "$CONFIGS_DIR/$CONF_FOR_SUB2" "$SUB2_ADDR"; then
-                       echo "$MESSAGE270"
-                   else
-                       echo "$MESSAGE285"
-                   fi
-               else
-                   echo "$MESSAGE292"
-               fi ;;
+            1|2) conf_set_sub "$consub" ;;
+            3|4) run_task manual "$((consub - 2))" ;;
+            5) select_file edit template ;;
+            6) config_uri ;;
             *) echo "$MESSAGE6" ;;
         esac
     done
 }
 
-conf_set_sub() {
-    local sub_addr="$1" sub_conf="$2" msg_newaddr="$3" msg_addr="$4" msg_choose="$5"
-    echo
-    eval "current_sub_addr=\$$sub_addr"
-    if [ -n "$current_sub_addr" ]; then
-        read -p "$msg_newaddr" newsub
-        if [ -z "$newsub" ]; then
-            newsub="$current_sub_addr"
-            wget -q --spider "$newsub" && echo "$MESSAGE52" || { echo "$MESSAGE286"; return; }
-        elif [ "$newsub" = "0" ]; then
-            sed -i "s|^$sub_addr=\"[^\"]*\"|$sub_addr=\"\"|" "$SBS_CONF"
-            sed -i "s|^$sub_conf=\"[^\"]*\"|$sub_conf=\"\"|" "$SBS_CONF"
-            echo "$MESSAGE296"; return
-        else
-            wget -q --spider "$newsub" || { echo "$MESSAGE286"; return; }
-            esc_newsub=$(sed_escape_repl "$newsub")
-            sed -i "s|^$sub_addr=\"[^\"]*\"|$sub_addr=\"$esc_newsub\"|" "$SBS_CONF"
-            echo "$MESSAGE297 $newsub"
-        fi
-    else
-        read -p "$msg_addr" newsub
-        if [ -z "$newsub" ]; then
-            echo "$MESSAGE52"; return
-        else
-            wget -q --spider "$newsub" || { echo "$MESSAGE286"; return; }
-            esc_newsub=$(sed_escape_repl "$newsub")
-            sed -i "s|^$sub_addr=\"[^\"]*\"|$sub_addr=\"$esc_newsub\"|" "$SBS_CONF"
-            echo "$MESSAGE297 $newsub"
-        fi
-    fi
-    echo; echo "$msg_choose"
+# Настройки выбранного источника
+load_subscription() {
+    source "$SBS_CONF"
+    case "$1" in
+        1) address="$SUB1_ADDR"; template="$SUB1_TEMPLATE"; output="$CONF_FOR_SUB1"
+           limit="$MAX_TOTAL_ITEMS1"; position="$START_POINT1"; agent="$USER_AGENT1"
+           period="$SUB1_AUTOUPDATE"; first="$SUB1_UPDATE_START" ;;
+        2) address="$SUB2_ADDR"; template="$SUB2_TEMPLATE"; output="$CONF_FOR_SUB2"
+           limit="$MAX_TOTAL_ITEMS2"; position="$START_POINT2"; agent="$USER_AGENT2"
+           period="$SUB2_AUTOUPDATE"; first="$SUB2_UPDATE_START" ;;
+        uri) template="$URI_TEMPLATE"; output="$CONF_FOR_URI" ;;
+    esac
+}
+
+confirm_choice() {
+    local answer
     while true; do
-        eval "current_sub_conf=\$$sub_conf"
-        is_running && printf "$MESSAGE293\n" "$USED_CONF" "$USED_CONF"
-        echo
-        echo "1. config-1.json"
-        echo "2. config-2.json"
-        echo "3. config-3.json"
-        echo "4. config-4.json"
-        if [ -n "$current_sub_conf" ]; then
-            read -p "$MESSAGE298" confsub
-            [ -z "$confsub" ] && echo "$MESSAGE52" && break
-        else
-            read -p "$MESSAGE282: " confsub
-        fi
-        case "$confsub" in
-            1) is_running && [ "$USED_CONF" = "config-1.json" ] && stop_sing_box; wget -q -O "$SB_CONFIG1" "$newsub" && sed -i "s|^$sub_conf=.*|$sub_conf=\"config-1.json\"|" "$SBS_CONF" || echo "$MESSAGE286"; break ;;
-            2) is_running && [ "$USED_CONF" = "config-2.json" ] && stop_sing_box; wget -q -O "$SB_CONFIG2" "$newsub" && sed -i "s|^$sub_conf=.*|$sub_conf=\"config-2.json\"|" "$SBS_CONF" || echo "$MESSAGE286"; break ;;
-            3) is_running && [ "$USED_CONF" = "config-3.json" ] && stop_sing_box; wget -q -O "$SB_CONFIG3" "$newsub" && sed -i "s|^$sub_conf=.*|$sub_conf=\"config-3.json\"|" "$SBS_CONF" || echo "$MESSAGE286"; break ;;
-            4) is_running && [ "$USED_CONF" = "config-4.json" ] && stop_sing_box; wget -q -O "$SB_CONFIG4" "$newsub" && sed -i "s|^$sub_conf=.*|$sub_conf=\"config-4.json\"|" "$SBS_CONF" || echo "$MESSAGE286"; break ;;
+        read -p "$1
+${2:-$MESSAGE566}
+: " answer
+        case "$answer" in
+            1) return 0 ;;
+            "") return 1 ;;
             *) echo "$MESSAGE6" ;;
         esac
+    done
+}
+
+# Запись изменённых строк sbs-conf
+write_settings() {
+    local file value
+    file=$(mktemp "$SUB_UPDATE_DIR/settings.XXXXXX") || return 1
+    (
+        while [ "$#" -gt 1 ]; do
+            value=$(printf '%s\n' "$2" | sed 's/[\\"$`]/\\&/g') || exit 1
+            printf '%s="%s"\n' "$1" "$value"
+            shift 2
+        done
+    ) | awk -F= 'NR==FNR { values[$1]=$0; next }
+        $1 in values { print values[$1]; next }
+        { print }' - "$SBS_CONF" > "$file" &&
+        [ -s "$file" ] && sh -n "$file" && mv -f "$file" "$SBS_CONF" && return 0
+    rm -f "$file"
+    echo "$MESSAGE567"
+    return 1
+}
+
+save_settings() {
+    local slot="$1"
+    shift
+    flock -n 9 || { echo "$MESSAGE568"; return 1; }
+    write_settings "$@" || return 1
+    source "$SBS_CONF"
+    case "$slot" in
+        reset*) rm -f "$SUB_UPDATE_DIR/downloaded_sub${slot#reset}.txt"; register_job "${slot#reset}" ;;
+        1|2|restart) register_job "$slot" ;;
+    esac
+} 9>"$UPDATE_LOCK"
+
+conf_set_sub() {
+    local slot="$1" choice value name reset
+    if [ "$slot" = 1 ]; then
+        name="${MESSAGE283#*. }"; reset="$MESSAGE569"
+    else
+        name="${MESSAGE284#*. }"; reset="$MESSAGE570"
+    fi
+    while true; do
+        load_subscription "$slot"
+        echo; echo "$name"
+        echo; echo "1. $MESSAGE571"
+        [ -n "$address" ] && printf '   %s: %s\n' "$MESSAGE277" "$address"
+        echo "2. $MESSAGE572"
+        if [ -n "$template" ]; then
+            value=${template##*/}
+            echo "   $MESSAGE278: ${value%-disabled}"
+            [ "$value" != "${value%-disabled}" ] && echo "   ($MESSAGE573)."
+        fi
+        echo "3. $MESSAGE574"
+        [ -n "$output" ] && echo "   $MESSAGE279: $output"
+        echo "4. $MESSAGE575"
+        echo "   $MESSAGE49: $limit"
+        echo "5. $MESSAGE576"
+        printf '   %s: %s\n' "$MESSAGE280" "$agent"
+        echo "6. $MESSAGE577"
+        show_schedule "$period" "$first" "   $MESSAGE592 "
+        echo "7. $reset"
+        read -p "$MESSAGE196" choice
+        [ -z "$choice" ] && break
+        case "$choice" in
+            1) enter_subscription "$slot" ;;
+            2) select_file "$slot" template ;;
+            3) select_file "$slot" config ;;
+            4) while true; do
+                   read -p "$MESSAGE578" value
+                   [ -z "$value" ] && break
+                   validate_num "$value" && [ "$value" -ge 1 ] 2>/dev/null && [ "$value" -le 1000000 ] &&
+                       { save_settings sub "MAX_TOTAL_ITEMS$slot" "$value"; break; }
+                   echo "$MESSAGE6"
+               done ;;
+            5) select_agent "$slot" ;;
+            6) setup_schedule "$slot" ;;
+            7) echo; echo "$reset"
+               confirm_choice "$MESSAGE579" && save_settings "reset$slot" "SUB${slot}_ADDR" "" \
+                   "SUB${slot}_TEMPLATE" "" "CONF_FOR_SUB$slot" "" "MAX_TOTAL_ITEMS$slot" 50 \
+                   "START_POINT$slot" 1 "USER_AGENT$slot" sing-box "SUB${slot}_AUTOUPDATE" 0 \
+                   "SUB${slot}_UPDATE_START" "" "SMB${slot}_LOGIN" "" "SMB${slot}_PASS" "" ;;
+            *) echo "$MESSAGE6" ;;
+        esac
+    done
+}
+
+enter_subscription() {
+    local value
+    while true; do
+        IFS= read -r -p "$MESSAGE580" value
+        [ -z "$value" ] && return
+        case "$value" in
+            *[[:cntrl:]]*) ;;
+            http://*|https://*) printf '%s\n' "$value" | grep -Eq '^https?://[^/[:space:]?#]+[^[:space:]]*$' &&
+                { save_settings sub "SUB${1}_ADDR" "$value"; return; } ;;
+            //*|\\\\*) printf '%s\n' "$value" | tr '\\' '/' | grep -Eq '^//[^/]+/[^/]+/.*[^/]$' &&
+                { save_settings sub "SUB${1}_ADDR" "$value"; return; } ;;
+            /?*) save_settings sub "SUB${1}_ADDR" "$value"; return ;;
+        esac
+        echo "$MESSAGE6"
+    done
+}
+
+select_agent() {
+    local choice value
+    while true; do
+        echo; echo "$MESSAGE581"
+        echo; printf '%s: %s\n' "$MESSAGE280" "$agent"
+        echo; echo "1. sing-box"
+        echo "2. SFA/1.14.10"
+        echo "3. Happ/4.13.0"
+        echo "4. $MESSAGE582"
+        read -p "$MESSAGE196" choice
+        [ -z "$choice" ] && break
+        case "$choice" in
+            1) value="sing-box" ;;
+            2) value="SFA/1.14.10" ;;
+            3) value="Happ/4.13.0" ;;
+            4) IFS= read -r -p "$MESSAGE583" value
+               [ -z "$value" ] && continue
+               case "$value" in
+                   *[[:cntrl:]]*) echo "$MESSAGE6"; continue ;;
+                   *[![:space:]]*) ;;
+                   *) echo "$MESSAGE6"; continue ;;
+               esac ;;
+            *) echo "$MESSAGE6"; continue ;;
+        esac
+        save_settings sub "USER_AGENT$1" "$value"
+        break
+    done
+}
+
+config_uri() {
+    local choice
+    while true; do
+        load_subscription uri
+        echo; echo "$MESSAGE565"
+        echo; echo "1. $MESSAGE572"
+        [ -n "$template" ] && echo "   $MESSAGE278: ${template##*/}"
+        echo "2. $MESSAGE574"
+        [ -n "$output" ] && echo "   $MESSAGE279: $output"
+        echo "3. $MESSAGE584"
+        read -p "$MESSAGE196" choice
+        [ -z "$choice" ] && break
+        case "$choice" in
+            1) select_file uri template ;;
+            2) select_file uri config ;;
+            3) run_task manual uri ;;
+            *) echo "$MESSAGE6" ;;
+        esac
+    done
+}
+
+template_exists() {
+    [ -f "$1" ] && [ -r "$1" ] && return 0
+    printf "$MESSAGE585\n" "${1##*/}"
+    return 1
+}
+
+select_file() {
+    local choice file key i
+    while true; do
+        echo
+        case "$1:$2" in
+            edit:*) echo "$MESSAGE564" ;;
+            *:template) echo "$MESSAGE572" ;;
+            *) echo "$MESSAGE574" ;;
+        esac
+        echo
+        for i in 1 2 3 4; do echo "$i. $2-$i.json"; done
+        read -p "$MESSAGE196" choice
+        [ -z "$choice" ] && break
+        case "$choice" in
+            1|2|3|4) file="$2-$choice.json" ;;
+            *) echo "$MESSAGE6"; continue ;;
+        esac
+        if [ "$2" = template ]; then
+            file="$TEMPLATES_DIR/$file"
+            template_exists "$file" || continue
+            [ "$1" = edit ] && { edit_template "$file"; continue; }
+            if [ "$1" = uri ]; then
+                key=URI_TEMPLATE
+            else
+                key="SUB${1}_TEMPLATE"
+                load_subscription "$1"
+                case "$template" in *-disabled) file="$file-disabled" ;; esac
+            fi
+        else
+            [ "$1" = uri ] && key=CONF_FOR_URI || key="CONF_FOR_SUB$1"
+        fi
+        save_settings sub "$key" "$file"
+        break
+    done
+}
+
+# Пока открыт nano, обновления используют исходный шаблон.
+edit_template() (
+    type flock >/dev/null 2>&1 || { echo "$MESSAGE522"; return 1; }
+    dir=$(mktemp -d "$SUB_UPDATE_DIR/edit.XXXXXX") || return 1
+    trap 'rm -f "$dir/original" "$dir/template"; rmdir "$dir"' EXIT
+    chmod 775 "$dir" || return 1
+    cp -p "$1" "$dir/original" && cp -p "$dir/original" "$dir/template" || return 1
+    while true; do
+        nano "$dir/template" || return 1
+        cmp -s "$dir/original" "$dir/template" && return 0
+        jq -es 'length == 1 and (.[0] | type == "object")' "$dir/template" >/dev/null && break
+        confirm_choice "$MESSAGE586" || return 1
+    done
+    while ! wait_lock; do
+        confirm_choice "$MESSAGE587" || return 1
+    done
+    cmp -s "$1" "$dir/original" || { echo "$MESSAGE588"; return 1; }
+    mv -f "$dir/template" "$1" || echo "$MESSAGE567"
+) 9>"$UPDATE_LOCK"
+
+wait_lock() {
+    local uptime_time deadline
+    read -r uptime_time _ < /proc/uptime || return 1
+    deadline=$((${uptime_time%.*} + 900))
+    while ! flock -n 9; do
+        read -r uptime_time _ < /proc/uptime || return 1
+        [ "${uptime_time%.*}" -lt "$deadline" ] || return 1
+        sleep 1
     done
 }
 
@@ -2907,10 +3601,12 @@ remove_sing_box() {
     load_conf_and_lang
     echo "$MESSAGE172"
     while true; do
-        read -p "$MESSAGE18" choice
+        read -p "$MESSAGE596
+$MESSAGE298
+: " choice
         [ -z "$choice" ] && echo "$MESSAGE173" && exit 0
         case $choice in
-            1) is_running && stop_sing_box && echo; echo "$MESSAGE174"; rm -rf $SB_DIR $JFFS_SB_DIR $LN_PATH; echo "$MESSAGE175"; exit 0 ;;
+            1) remove_files; exit $? ;;
             *) echo "$MESSAGE6" ;;
         esac
     done
@@ -2934,11 +3630,17 @@ show_menu() {
     echo "$MESSAGE186"
 }
 
+# Создаём директорию для обновления подписок, если она отсутствует
+[ -d "$SB_DIR" ] && [ ! -d "$SUB_UPDATE_DIR" ] && mkdir -m 775 "$SUB_UPDATE_DIR"
+
 case "$1" in
     install) install_sing_box ;;
-    start) start_sing_box ;;
+    start) start_sing_box "$2" ;;
+    autosub1|autosub2) run_task auto "${1#autosub}" </dev/null ;;
+    autorestart) run_task scheduled ;;
+    subworker) subscription_worker "$2" "$3" ;;
     stop) stop_sing_box; echo ;;
-    restart) stop_sing_box; sleep 3; start_sing_box ;;
+    restart) run_task restart ;;
     status) status_sing_box ;;
     config) config_sing_box ;;
     setup) setup_sing_box ;;
@@ -2956,7 +3658,7 @@ case "$1" in
         case $choice in
             1) start_sing_box; break ;;
             2) stop_sing_box; echo; break ;;
-            3) stop_sing_box; sleep 3; start_sing_box; break ;;
+            3) run_task restart; break ;;
             4) status_sing_box; break ;;
             5) config_sing_box; break ;;
             6) setup_sing_box; break ;;
