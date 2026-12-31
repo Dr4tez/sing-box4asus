@@ -3202,14 +3202,28 @@ template_exists() {
 }
 
 select_file() {
-    local choice file key i
+    local choice file key i value
     while true; do
         echo
         case "$1:$2" in
             edit:*) echo "$MESSAGE564" ;;
-            *:template) echo "$MESSAGE572" ;;
-            *) echo "$MESSAGE574" ;;
+            1:template) echo "$MESSAGE633" ;;
+            2:template) echo "$MESSAGE634" ;;
+            uri:template) echo "$MESSAGE635" ;;
+            1:config) echo "$MESSAGE636" ;;
+            2:config) echo "$MESSAGE637" ;;
+            uri:config) echo "$MESSAGE638" ;;
         esac
+        if [ "$1" != edit ]; then
+            load_subscription "$1"
+            if [ "$2" = template ] && [ -n "$template" ]; then
+                value=${template##*/}
+                echo; echo "$MESSAGE278: ${value%-disabled}"
+                [ "$value" != "${value%-disabled}" ] && echo "($MESSAGE573)."
+            elif [ "$2" = config ] && [ -n "$output" ]; then
+                echo; echo "$MESSAGE279: $output"
+            fi
+        fi
         echo
         for i in 1 2 3 4; do echo "$i. $2-$i.json"; done
         read -p "$MESSAGE196" choice
