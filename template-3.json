@@ -123,7 +123,7 @@
       {
         "type": "remote",
         "tag": "my-all-ruleset",
-        "url": "https://codeberg.org/Dr4tez/my_domains/raw/branch/main/my_domains.srs"
+        "url": "https://github.com/Dr4tez/my_domains/raw/main/my_domains.srs"
       }
     ],
     "default_domain_resolver": "dns-direct"
