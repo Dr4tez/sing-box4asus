@@ -1,0 +1,112 @@
+{
+  "log": {
+    "level": "error",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "dns-direct",
+        "server": "8.8.8.8",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.google"
+        }
+      },
+      {
+        "type": "https",
+        "tag": "dns-remote",
+        "detour": "Proxy",
+        "server": "8.8.8.8",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.google"
+        }
+      }
+    ],
+    "rules": [
+      {
+        "rule_set": "my-domains_only-ruleset",
+        "server": "dns-remote"
+      }
+    ],
+    "reverse_mapping": true
+  },
+  "http_clients": [
+    {
+      "tag": "default"
+    }
+  ],
+  "inbounds": [
+    {
+      "type": "tproxy",
+      "listen": "0.0.0.0",
+      "listen_port": 6543
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    },
+    {
+      "type": "selector",
+      "tag": "Proxy",
+      "outbounds": [
+        "Auto-Select"
+      ],
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "urltest",
+      "tag": "Auto-Select",
+      "outbounds": [
+      ],
+      "url": "https://www.gstatic.com/generate_204",
+      "interval": "3m",
+      "tolerance": 50,
+      "idle_timeout": "30m",
+      "interrupt_exist_connections": false
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "rule_set": "my-all-ruleset",
+        "outbound": "Proxy"
+      }
+    ],
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "my-domains_only-ruleset",
+        "url": "https://github.com/Dr4tez/my_domains/raw/main/selected_domains.srs"
+      },
+      {
+        "type": "remote",
+        "tag": "my-all-ruleset",
+        "url": "https://github.com/Dr4tez/my_domains/raw/main/my_domains.srs"
+      }
+    ],
+    "default_domain_resolver": "dns-direct"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "/opt/root/sing-box/cache-1.db"
+    },
+    "clash_api": {
+      "external_controller": "0.0.0.0:9090",
+      "external_ui": "/opt/root/sing-box/ui",
+      "secret": "4321"
+    }
+  }
+}
