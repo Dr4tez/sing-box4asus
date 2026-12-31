@@ -112,7 +112,7 @@
   "experimental": {
     "cache_file": {
       "enabled": true,
-      "path": "/opt/root/sing-box/cache.db",
+      "path": "/opt/root/sing-box/cache-3.db",
       "store_fakeip": true
     }
   }
