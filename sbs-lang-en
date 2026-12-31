@@ -130,7 +130,7 @@ MESSAGE96="❌ The following IP addresses:\n%s\nhave been removed from the list 
 MESSAGE97="2. Configuring IP addresses of devices for routing via sing-box using fakeip."
 MESSAGE98="1. Change the routing table number for sing-box."
 MESSAGE99="Enter the item number
-or just press Enter to exit
+or simply press Enter to exit
 : "
 MESSAGE100="Checking the versions of the script and sing-box core..."
 MESSAGE101="✓ Check completed successfully."
@@ -247,7 +247,7 @@ MESSAGE194="These settings are for those who need them.
 If you don't know what they are for and what they should be, then don't touch them."
 MESSAGE195="2. Change fw-mark for sing-box."
 MESSAGE196="Enter the item number
-or just press Enter to return to the previous menu
+or simply press Enter to return to the previous menu
 : "
 MESSAGE197="Current fw-mark for sing-box:"
 MESSAGE198="Enter a new fw-mark in hex format to change it,
@@ -669,10 +669,17 @@ MESSAGE593="1. Once a day.
 5. Every 2 weeks.
 6. Once a month.
 7. Disable automatic restart."
-MESSAGE594="Enter the interval in hours (1, 2, 3, 4, 6, 8, 12, 24),
-0 to disable automatic updates
-or just press Enter to return to the previous menu
-: "
+MESSAGE594="Subscription update interval.
+1. Every 6 hours.
+2. Every 8 hours.
+3. Every 12 hours.
+4. Once a day.
+5. Every 2 days.
+6. Every 4 days.
+7. Once a week.
+8. Every 2 weeks.
+9. Once a month.
+0. Disable automatic subscription updates."
 MESSAGE595="Current start time: %s."
 MESSAGE596="Enter 1 to remove SBS"
 MESSAGE597="⛔ Select a template and an output configuration file first."

@@ -4731,7 +4731,7 @@ merge_all_into_template() {
           | .outbounds = ((.outbounds // []) + $final_ob[0])
           | if (has("endpoints") or ($final_ep[0] | length) > 0) then .endpoints = ((.endpoints // []) + $final_ep[0]) else . end
           | reduce ("selector", "urltest") as $kind (.;
-              ($types | index($kind)) as $i
+              ($types | rindex($kind)) as $i
               | if $i == null then
                   (if $kind == "selector" then "Proxy" else "Auto-Select" end) as $base
                   | .outbounds += [{type: $kind, tag: free_group_tag($base), outbounds: $new_tags}]

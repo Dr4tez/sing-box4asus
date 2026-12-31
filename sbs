@@ -214,7 +214,7 @@ install_parser() {
     file="$SB_DOWNLOAD_DIR/parse_merge_sub"
     wget -q -O "$file" "$BRANCH_URL/parse_merge_sub" && chmod 775 "$file" && mv -f "$file" "$PARSER_PATH"
     for i in 1 2 3 4; do
-        file="template-$i.json"
+        file="pars-template-$i.json"
         [ -f "$TEMPLATES_DIR/$file" ] && continue
         wget -q -O "$SB_DOWNLOAD_DIR/$file" "$BRANCH_URL/$file" && chmod 664 "$SB_DOWNLOAD_DIR/$file" &&
             mv -f "$SB_DOWNLOAD_DIR/$file" "$TEMPLATES_DIR/$file"
@@ -264,12 +264,12 @@ create_sbs_conf() {
 # Строка USED_CONF - тут указывается имя конфига, который будет использоваться при запуске sing-box. Возможные значения: "config-1.json", "config-2.json", "config-3.json" и "config-4.json".
 # Строка CHECKED_CONF - тут указывается имя конфига, который будет использоваться для редактирования, проверки и формата в меню 'sbs config'. Возможные значения: "config-1.json", "config-2.json", "config-3.json" и "config-4.json".
 # Строки SUB1_ADDR и SUB2_ADDR - тут указываются адреса первой и второй подписок. Можно указать адрес HTTP или HTTPS, абсолютный путь к локальному файлу или сетевой путь SMB. Значения задаются в меню 'sbs config'.
-# Строки SUB1_TEMPLATE и SUB2_TEMPLATE - тут указываются полные пути к выбранным шаблонам. В директории /opt/root/sing-box/templates допускаются только template-1.json, template-2.json, template-3.json и template-4.json. Суффикс -disabled в конце пути означает, что при получении полного конфига sing-box было выбрано сохранение без применения шаблона. Имя самого файла при этом не меняется.
+# Строки SUB1_TEMPLATE и SUB2_TEMPLATE - тут указываются полные пути к выбранным шаблонам. В директории /opt/root/sing-box/templates допускаются только pars-template-1.json, pars-template-2.json, pars-template-3.json и pars-template-4.json. Суффикс -disabled в конце пути означает, что при получении полного конфига sing-box было выбрано сохранение без применения шаблона. Имя самого файла при этом не меняется.
 # Строки CONF_FOR_SUB1 и CONF_FOR_SUB2 - тут указываются имена конфигов для сохранения результатов обработки подписок. Возможные значения - config-1.json, config-2.json, config-3.json и config-4.json.
 # Строки MAX_TOTAL_ITEMS1 и MAX_TOTAL_ITEMS2 - ограничение общего количества элементов с учётом элементов шаблона. Допустимые значения от 1 до 1000000. По умолчанию 50.
 # Строки START_POINT1 и START_POINT2 - начальные позиции выборки. По умолчанию 1. При ручном обновлении и превышении лимита можно выбрать другую позицию. Нажатие Enter оставляет сохранённое значение без изменений.
 # Строки USER_AGENT1 и USER_AGENT2 - значения заголовка User-Agent при загрузке подписок по HTTP и HTTPS. По умолчанию sing-box.
-# Строки SUB1_AUTOUPDATE и SUB2_AUTOUPDATE - периодичность автообновления подписок в часах. Допустимые значения - 1, 2, 3, 4, 6, 8, 12 и 24. Значение 0 отключает автообновление.
+# Строки SUB1_AUTOUPDATE и SUB2_AUTOUPDATE - периодичность автообновления подписок в часах. Допустимые значения - 6, 8, 12, 24, 48, 96, 168, 336 и 720. Значения от 24 до 720 соответствуют 1, 2, 4, 7, 14 и 30 календарным суткам. Значение 0 отключает автообновление.
 # Строки SUB1_UPDATE_START и SUB2_UPDATE_START - дата и местное время первого автообновления каждой подписки в формате ГГГГ-ММ-ДД ЧЧ:ММ. Дата определяется автоматически при настройке расписания.
 # Строки SMB1_LOGIN, SMB1_PASS, SMB2_LOGIN и SMB2_PASS - логины и пароли для доступа к сетевым папкам SMB первой и второй подписок. Сохраняются парсером после успешной обработки.
 # Строка URI_TEMPLATE - полный путь к шаблону для ручного ввода URI схем. Шаблон выбирается независимо от настроек подписок.
@@ -1917,13 +1917,24 @@ setup_schedule() {
     local value time today prompt action
     if [ "$1" != restart ]; then
         while true; do
-            read -p "$MESSAGE594" value
+            echo; echo "$MESSAGE594"
+            read -p "$MESSAGE196" value
             case "$value" in
                 "") return ;;
+                1) period=6 ;;
+                2) period=8 ;;
+                3) period=12 ;;
+                4) period=24 ;;
+                5) period=48 ;;
+                6) period=96 ;;
+                7) period=168 ;;
+                8) period=336 ;;
+                9) period=720 ;;
                 0) period=0; break ;;
-                1|2|3|4|6|8|12|24) subscription_ready "$1" || return 1; period="$value"; break ;;
-                *) echo "$MESSAGE6" ;;
+                *) echo "$MESSAGE6"; continue ;;
             esac
+            subscription_ready "$1" || return 1
+            break
         done
     fi
     if [ "$period" = 0 ]; then
@@ -1963,11 +1974,13 @@ $action
 register_job() {
     local period first hour minute hours name action
     case "$1" in
-        restart) name=SBS_RESTART; action=autorestart; period="$AUTO_RESTART"; first="$RESTART_START" ;;
-        1|2) name="SBS_SUB$1"; action="autosub$1"; load_subscription "$1" ;;
+        restart) name=sing-box-script_restart; action=autorestart; period="$AUTO_RESTART"; first="$RESTART_START" ;;
+        1|2) name="sing-box-script_sub$1"; action="autosub$1"; load_subscription "$1" ;;
     esac
-    cru d "$name"
-    [ "$period" != 0 ] && [ -n "$first" ] && is_running || return 0
+    if [ "$period" = 0 ] || [ -z "$first" ] || ! is_running; then
+        [ "$2" = settings ] && cru d "$name"
+        return 0
+    fi
     hour=${first#* }
     minute=${hour#*:}
     hour=${hour%:*}
@@ -1975,7 +1988,7 @@ register_job() {
     if [ "$1" = restart ]; then
         hours="$hour"
     else
-        case "$period" in 1|2|3|4|6|8|12|24) ;; *) return 1 ;; esac
+        case "$period" in 6|8|12|24|48|96|168|336|720) ;; *) return 1 ;; esac
         hour=$((hour % period))
         hours="$hour"
         while [ $((hour + period)) -lt 24 ]; do
@@ -1987,25 +2000,26 @@ register_job() {
 }
 
 remove_jobs() {
-    cru d SBS_SUB1
-    cru d SBS_SUB2
-    cru d SBS_RESTART
+    cru d 'sing-box-script_.*'
 }
 
 # Разность календарных дат без поправки на переходы между летним и зимним временем
-restart_due() {
-    local today start
-    case "$AUTO_RESTART" in 24|48|96|168|336|720) ;; *) return 1 ;; esac
-    [ -n "$RESTART_START" ] && ! [ "$(date '+%F %H:%M')" \< "$RESTART_START" ] || return 1
+schedule_due() {
+    local today start period="$1" first="$2"
+    case "$period" in 24|48|96|168|336|720) ;; *) return 1 ;; esac
+    [ -n "$first" ] && ! [ "$(date '+%F %H:%M')" \< "$first" ] || return 1
     today=$(date +%F)
     today=$(TZ=UTC0 date -d "$today 00:00" +%s) || return 1
-    start=$(TZ=UTC0 date -d "${RESTART_START% *} 00:00" +%s) || return 1
-    [ $(((today - start) / 86400 % (AUTO_RESTART / 24))) -eq 0 ]
+    start=$(TZ=UTC0 date -d "${first% *} 00:00" +%s) || return 1
+    [ $(((today - start) / 86400 % (period / 24))) -eq 0 ]
 }
 
 subscription_due() {
     load_subscription "$1"
-    [ "$period" != 0 ] && [ -n "$first" ] && ! [ "$(date '+%F %H:%M')" \< "$first" ]
+    case "$period" in
+        6|8|12) [ -n "$first" ] && ! [ "$(date '+%F %H:%M')" \< "$first" ] ;;
+        *) schedule_due "$period" "$first" ;;
+    esac
 }
 
 subscription_ready() {
@@ -2014,7 +2028,7 @@ subscription_ready() {
         return 1
     fi
     case "${template%-disabled}" in
-        "$TEMPLATES_DIR"/template-[1-4].json) template_exists "${template%-disabled}" || return 1 ;;
+        "$TEMPLATES_DIR"/pars-template-[1-4].json) template_exists "${template%-disabled}" || return 1 ;;
         *) echo "$MESSAGE597"; return 1 ;;
     esac
     case "$output" in
@@ -2028,7 +2042,7 @@ run_task() (
     local mode="$1" slot="$2" owner kind number stamp timer uptime_time deadline state result
     export PATH=/opt/bin:/opt/sbin:$PATH
     load_conf_and_lang
-    [ "$mode" = scheduled ] && { restart_due || return 0; }
+    [ "$mode" = scheduled ] && { schedule_due "$AUTO_RESTART" "$RESTART_START" || return 0; }
     type flock >/dev/null 2>&1 || { echo "$MESSAGE522"; return 1; }
     if ! flock -n 9; then
         [ "$mode" = manual ] && echo "$MESSAGE282"
@@ -2284,8 +2298,7 @@ restore_backup() {
         echo "$MESSAGE619"
         return 1
     fi
-    is_running && { running=1; stop_sing_box; }
-    remove_jobs
+    if is_running; then running=1; stop_sing_box; else remove_jobs; fi
     rm -f "$dir$UPDATE_INFO" "$dir$UPDATE_LOCK"
     printf "$MESSAGE294\n" "$(backup_date "$1")"
     if mv "$SB_DIR" "$dir/old" && mv "$JFFS_SB_DIR" "$flash/old" &&
@@ -2314,8 +2327,7 @@ remove_files() {
         printf "$MESSAGE621\n" "$#"
         confirm_choice "$MESSAGE614" "$MESSAGE622" && erase_backups "$@"
     fi
-    is_running && stop_sing_box
-    remove_jobs
+    if is_running; then stop_sing_box; else remove_jobs; fi
     echo "$MESSAGE174"
     rm -rf "$SB_DIR" "$JFFS_SB_DIR" "$LN_PATH"
     echo "$MESSAGE175"
@@ -3071,8 +3083,8 @@ save_settings() {
     write_settings "$@" || return 1
     source "$SBS_CONF"
     case "$slot" in
-        reset*) rm -f "$SUB_UPDATE_DIR/downloaded_sub${slot#reset}.txt"; register_job "${slot#reset}" ;;
-        1|2|restart) register_job "$slot" ;;
+        reset*) rm -f "$SUB_UPDATE_DIR/downloaded_sub${slot#reset}.txt"; register_job "${slot#reset}" settings ;;
+        1|2|restart) register_job "$slot" settings ;;
     esac
 } 9>"$UPDATE_LOCK"
 
@@ -3202,7 +3214,8 @@ template_exists() {
 }
 
 select_file() {
-    local choice file key i value
+    local choice file key i value prefix="$2"
+    [ "$2" = template ] && prefix=pars-template
     while true; do
         echo
         case "$1:$2" in
@@ -3225,11 +3238,11 @@ select_file() {
             fi
         fi
         echo
-        for i in 1 2 3 4; do echo "$i. $2-$i.json"; done
+        for i in 1 2 3 4; do echo "$i. $prefix-$i.json"; done
         read -p "$MESSAGE196" choice
         [ -z "$choice" ] && break
         case "$choice" in
-            1|2|3|4) file="$2-$choice.json" ;;
+            1|2|3|4) file="$prefix-$choice.json" ;;
             *) echo "$MESSAGE6"; continue ;;
         esac
         if [ "$2" = template ]; then
