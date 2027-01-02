@@ -3352,12 +3352,13 @@ show_active_job() {
 
 show_memory_limits() {
     local limits soft gogc line=""
-    [ -n "$1" ] && [ -r "/proc/$1/environ" ] || return 0
+    [ -n "$1" ] && [ -d "/proc/$1" ] || return 0
+    [ -n "$H_MEMLIM" ] && line="$MESSAGE649- $H_MEMLIM MiB"
     limits=$(tr '\000' '\n' 2>/dev/null < "/proc/$1/environ" | grep -E '^(GOMEMLIMIT|GOGC)=.+')
-    [ -n "$limits" ] || return 0
+    [ -n "$line$limits" ] || return 0
     soft=$(echo "$limits" | sed -n '/^GOMEMLIMIT=/{s/^GOMEMLIMIT=//; s/MiB$/ MiB/; p;}')
     gogc=$(echo "$limits" | sed -n 's/^GOGC=//p')
-    [ -n "$H_MEMLIM" ] && line="$MESSAGE649- $H_MEMLIM MiB"
+    [ -n "$soft" ] && [ -z "$gogc" ] && gogc="$MESSAGE651"
     [ -n "$soft" ] && line="${line:+$line | }$MESSAGE650- $soft"
     [ -n "$gogc" ] && line="${line:+$line | }GOGC- $gogc"
     echo "$MESSAGE648: $line"
