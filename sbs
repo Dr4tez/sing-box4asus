@@ -2972,14 +2972,14 @@ config_sing_box() {
         echo; echo "$MESSAGE124"
         echo; echo "1. $MESSAGE129"
         echo "   $MESSAGE271 $USED_CONF"
-        echo "2. $MESSAGE276"
-        echo "3. $MESSAGE272"
+        echo "2. $MESSAGE272"
+        echo "3. $MESSAGE276"
         read -p "$MESSAGE99" choice
         [ -z "$choice" ] && echo "$MESSAGE95" && break
         case "$choice" in
             1) config_choice ;;
-            2) config_sub ;;
-            3) config_check ;;
+            2) config_check ;;
+            3) config_sub ;;
             *) echo "$MESSAGE6" ;;
         esac
     done
@@ -3335,11 +3335,40 @@ check_choice() {
     done
 }
 
+show_active_job() {
+    local interval
+    echo "$jobs" | grep -qF "$SCRIPT_PATH auto$1 #sing-box-script_$1#" || return 0
+    case "$2" in
+        6|8|12) interval=$(printf "$MESSAGE642" "$2") ;;
+        24) interval="$MESSAGE643" ;;
+        48|96) interval=$(printf "$MESSAGE644" "$(($2 / 24))") ;;
+        168) interval="$MESSAGE645" ;;
+        336) interval="$MESSAGE646" ;;
+        720) interval="$MESSAGE647" ;;
+        *) echo "$3"; return 0 ;;
+    esac
+    echo "$3: $interval"
+}
+
+show_memory_limits() {
+    local limits soft gogc line=""
+    [ -n "$1" ] && [ -r "/proc/$1/environ" ] || return 0
+    limits=$(tr '\000' '\n' 2>/dev/null < "/proc/$1/environ" | grep -E '^(GOMEMLIMIT|GOGC)=.+')
+    [ -n "$limits" ] || return 0
+    soft=$(echo "$limits" | sed -n '/^GOMEMLIMIT=/{s/^GOMEMLIMIT=//; s/MiB$/ MiB/; p;}')
+    gogc=$(echo "$limits" | sed -n 's/^GOGC=//p')
+    [ -n "$H_MEMLIM" ] && line="$MESSAGE649- $H_MEMLIM MiB"
+    [ -n "$soft" ] && line="${line:+$line | }$MESSAGE650- $soft"
+    [ -n "$gogc" ] && line="${line:+$line | }GOGC- $gogc"
+    echo "$MESSAGE648: $line"
+}
+
 status_sing_box() {
+    local jobs pid
     load_conf_and_lang
     echo
-    if is_running; then
-        pid=$(ps | grep -v grep | grep "$SB_NAME" | awk '{print $1}')
+    pid=$(ps | grep -v grep | grep "$SB_NAME" | awk 'NR==1 {print $1}')
+    if [ -n "$pid" ]; then
         HZ=100
         start_ticks=$(awk '{print $22}' /proc/$pid/stat)
         now=$(date +%s)
@@ -3361,8 +3390,6 @@ status_sing_box() {
         mem=$(awk '{printf "%.1f", ($2-$3)*4096/1024/1024}' /proc/$pid/statm)
         echo "$MESSAGE30 $(date -d "@$start_time" "+%H:%M:%S %d-%m-%Y")"
         printf "$MESSAGE265\n" "$mem" "$cpu"
-        [ -n "$TUN_INTERFACE" ] && echo "$MESSAGE263 $TUN_INTERFACE"
-        [ -z "$TUN_INTERFACE" ] && [ -n "$TPROXY_PORT" ] && echo "$MESSAGE264 $TPROXY_PORT"
     else
         echo "$MESSAGE37"
     fi
@@ -3377,6 +3404,17 @@ status_sing_box() {
     else
         echo "$MESSAGE268"
     fi
+    printf "$MESSAGE304\n" "$USED_CONF"
+    if is_running; then
+        [ -n "$TUN_INTERFACE" ] && echo "$MESSAGE263 $TUN_INTERFACE"
+        [ -z "$TUN_INTERFACE" ] && [ -n "$TPROXY_PORT" ] && echo "$MESSAGE264 $TPROXY_PORT"
+        [ -n "$WAN_PORTS" ] && printf "$MESSAGE189\n" "$WAN_PORTS"
+    fi
+    show_memory_limits "$pid"
+    jobs=$(cru l)
+    show_active_job sub1 "$SUB1_AUTOUPDATE" "$MESSAGE639"
+    show_active_job sub2 "$SUB2_AUTOUPDATE" "$MESSAGE640"
+    show_active_job restart "$AUTO_RESTART" "$MESSAGE641"
     [ "$BRANCH_URL" = "https://raw.githubusercontent.com/Dr4tez/sing-box4asus/test" ] && printf "$MESSAGE300\n" "GitHub"
     [ "$BRANCH_URL" = "https://codeberg.org/Dr4tez/sing-box4asus/raw/branch/test" ] && printf "$MESSAGE300\n" "Codeberg"
     sbs_version=$(get_sbs_version $SCRIPT_PATH)
@@ -3394,10 +3432,8 @@ status_sing_box() {
     else
         echo "$MESSAGE133"
     fi
-    printf "$MESSAGE304\n" "$USED_CONF"
     echo "$MESSAGE134"
     echo "$MESSAGE135"
-    is_running && [ -n "$WAN_PORTS" ] && printf "$MESSAGE189\n" "$WAN_PORTS"
     echo
 }
 
